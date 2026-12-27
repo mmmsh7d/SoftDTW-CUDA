@@ -1,19 +1,38 @@
-## 环境与复现说明
+# 环境与复现说明
+
+## v5-A 主算子复测
+
+默认 `SoftDTWLoss()` 采用 `backend="v5_a"`。函数接口是 `soft_dtw_v5_a(x, y, gamma)`。v5-A 在原代价尺度取三个前驱的最小值 m，直接计算 `m - gamma * log(sum(exp((m - a_i) / gamma)))`，反向复用 v5-N 的归一化与加权梯度传递。训练和无梯度推理都使用同一套前向公式。复现此前默认行为请显式指定 `backend="v5_norm"`。保留的 `v5_base` 不做局部权重归一化。
+
+使用下文 PyTorch 2.10.0、CUDA 12.6 的环境。外部对照依赖 flash-softdtw-torch 0.1.0，调用本项目主算子本身无需该库。在根目录执行下列命令，重测请使用独立副本，避免覆盖归档记录。
+
+```bash
+python tests/test_correctness.py
+python benchmarks/bench_v5_a.py
+python benchmarks/summarize_v5_a.py
+python experiments/compare_v5_ecg.py --centered
+```
+
+- `results/v5_a/accuracy.csv` 记录 5 个种子、5 个 γ 和 3 种方法的前向与两端梯度误差。采用 64 对长度 2048、通道 16 的 FP32 输入，关闭 TF32，参考为独立 FP64 递推。脚本默认重新计算参考值。本轮复用相同种子与 γ 的缓存，复现时可在 ablation_gamma 中运行 `python cases.py`，随后在项目根目录为基准命令添加 `--ref-dir ablation_gamma/refs`。
+- `timings.csv` 从 X、Y 开始计时，训练包含损失求和及两端输入梯度，推理关闭梯度记录。每个种子与 γ 的每种方法在两种模式各预热 3 次，交错测量 9 次，共 1350 条记录。训练和推理分别先取种子内中位数，再取 5 个种子的中位数。配对耗时变化先计算同种子下相对于 v5-N 的变化率，再取中位数。显存为已分配输入之外的峰值增量，取全部实测轮次最大值。
+- `results/v5_a/summary.csv` 可用 `python benchmarks/summarize_v5_a.py` 离线生成。误差列为比值，paired_train_delta_pct_vs_norm 为百分数。表 10 为合并前的独立实验，使用第一组输入计时，不能和本轮复测的绝对耗时混用。
+- `results/ecg_v5_a.csv` 为三组配对初始化的仿真心电实验。每次训练 12 轮，长度 512，批量 32，γ = 0.5，初始化种子为 0、1、2。旧的 v5 与 v5-N 复测仍使用不带 `--centered` 的命令，写入 ecg_v5.csv。
+
 
 ## 展示后的新增实验（报告第 7、8 节）
 
-[前向精度消融](ablation_gamma/README.md) 包含 γ 扫描、公式拆分和累计代价表舍入实验。图 5 和表 8 至 10 对应同一轮测量。进入 ablation_gamma 目录，运行 `python summarize.py` 即可用随包 CSV 复核统计，无需 GPU。实验版不改变主项目默认算子。
+[前向精度消融](ablation_gamma/README.md) 包含 γ 扫描、公式拆分和累计代价表舍入实验。图 5 和表 8 至 10 对应同一轮测量。进入 ablation_gamma 目录，运行 `python summarize.py` 即可用随包 CSV 复核统计，无需 GPU。该目录冻结了合并前的实验实现，主算子已采用方案 A。
 
 ## v5-N 与原版 v5 的反向消融
 
-`SoftDTWLoss()` 默认选择 `backend="v5_norm"`。用 `backend="v5_base"` 复现原版。显式 `flash`、`tiled_fused` 和旧函数 `soft_dtw_flash(x, y)` 均保留原行为。函数式优化接口为 `soft_dtw_v5_norm(x, y)`。参数 `normalize=True` 计算 Soft-DTW divergence，与反向局部归一化独立。
+`backend="v5_norm"` 对应合并 A 之前的 v5-N。用 `backend="v5_base"` 复现原版。显式 `flash`、`tiled_fused` 和旧函数 `soft_dtw_flash(x, y)` 均保留原行为。函数式优化接口为 `soft_dtw_v5_norm(x, y)`。参数 `normalize=True` 计算 Soft-DTW divergence，与反向局部归一化独立。
 
 参考 [Feiteng Li 的 Flash-SoftDTW 0.1.0](https://pypi.org/project/flash-softdtw-torch/0.1.0/) 的反向局部归一化思路，v5-N 在原 32×32 分块内核上，使用三个前驱的最小代价作为指数基准，归一化后直接向前驱传递加权梯度。两条路径通过编译期模板共享同一前向与梯度写回逻辑。使用本项目后端无需安装第三方 Flash-SoftDTW。
 
 ```python
 from soft_dtw import SoftDTWLoss
 # x 和 y 为带梯度的 CUDA 张量，形状分别为 [B, M, C] 与 [B, N, C]。
-loss = SoftDTWLoss(gamma=1.0)(x, y)
+loss = SoftDTWLoss(gamma=1.0, backend="v5_norm")(x, y)
 loss.backward()
 baseline = SoftDTWLoss(backend="v5_base")
 ```

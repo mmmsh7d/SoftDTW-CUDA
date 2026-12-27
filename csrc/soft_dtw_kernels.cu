@@ -701,7 +701,19 @@ __global__ void soft_dtw_backward_tiled_kernel(
 //     (tiles on anti-diagonal P = ti + tj have strictly disjoint ti and tj!).
 // ============================================================================
 
-template <typename scalar_t, bool SAVE_R>
+// Strategy A: subtract in cost units and keep the minimum out of the
+// x (1/gamma) then x gamma round trip. Only the log correction is rescaled.
+template <typename scalar_t>
+__device__ __forceinline__ scalar_t softmin3_centered(
+    scalar_t a, scalar_t b, scalar_t c, scalar_t inv_gamma, scalar_t gamma) {
+    const scalar_t m = min(a, min(b, c));
+    const scalar_t z = fast_exp((m - a) * inv_gamma)
+                     + fast_exp((m - b) * inv_gamma)
+                     + fast_exp((m - c) * inv_gamma);
+    return m - gamma * fast_log(z);
+}
+
+template <typename scalar_t, bool SAVE_R, bool Centered>
 __global__ void soft_dtw_forward_flash_kernel(
     const scalar_t* __restrict__ X,
     const scalar_t* __restrict__ Y,
@@ -820,7 +832,10 @@ __global__ void soft_dtw_forward_flash_kernel(
                     }
 
                     const scalar_t d_ij = wtile[lane * 32 + c];
-                    const scalar_t r_val = d_ij + softmin3(r_diag, r_up, r_left, inv_gamma, gamma);
+                    const scalar_t soft = Centered
+                        ? softmin3_centered(r_diag, r_up, r_left, inv_gamma, gamma)
+                        : softmin3(r_diag, r_up, r_left, inv_gamma, gamma);
+                    const scalar_t r_val = d_ij + soft;
 
                     if constexpr (SAVE_R) {
                         wtile[lane * 32 + c] = r_val;
@@ -1550,6 +1565,7 @@ torch::Tensor soft_dtw_backward_tiled(
     return grad_D;
 }
 
+template <bool Centered>
 std::vector<torch::Tensor> soft_dtw_forward_flash(
     torch::Tensor X, torch::Tensor Y, double gamma, bool save_R) {
     TORCH_CHECK(X.is_cuda() && Y.is_cuda(), "X and Y must be CUDA tensors");
@@ -1581,7 +1597,7 @@ std::vector<torch::Tensor> soft_dtw_forward_flash(
         const size_t smem_bytes = border_bytes + static_cast<size_t>(num_warps) * warp_bytes;
 
         if (save_R) {
-            auto kernel = soft_dtw_forward_flash_kernel<scalar_t, true>;
+            auto kernel = soft_dtw_forward_flash_kernel<scalar_t, true, Centered>;
             configure_dynamic_smem(kernel, smem_bytes);
             kernel<<<B, num_warps * 32, smem_bytes, stream>>>(
                 X.data_ptr<scalar_t>(),
@@ -1590,7 +1606,7 @@ std::vector<torch::Tensor> soft_dtw_forward_flash(
                 out.data_ptr<scalar_t>(),
                 M, N, C, TM, TN, g, inv_g);
         } else {
-            auto kernel = soft_dtw_forward_flash_kernel<scalar_t, false>;
+            auto kernel = soft_dtw_forward_flash_kernel<scalar_t, false, Centered>;
             configure_dynamic_smem(kernel, smem_bytes);
             kernel<<<B, num_warps * 32, smem_bytes, stream>>>(
                 X.data_ptr<scalar_t>(),
@@ -1657,7 +1673,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("forward_fused",   &soft_dtw_forward_fused,   "Soft-DTW Forward (v3: IO-Aware Fused Distance + Wavefront)");
     m.def("forward_tiled",   &soft_dtw_forward_tiled,   "Soft-DTW Forward (v4: 32x32 Warp-Tiled Coalesced + Shuffle)");
     m.def("backward_tiled",  &soft_dtw_backward_tiled,  "Soft-DTW Backward (v4: 32x32 Warp-Tiled Coalesced + Shuffle)");
-    m.def("forward_flash",   &soft_dtw_forward_flash,   "Soft-DTW Forward (v5: Flash-SoftDTW 32x32 Fused Tile + Shuffle)");
+    m.def("forward_flash_a", &soft_dtw_forward_flash<true>, "v5-A: centered softmin forward");
+    m.def("forward_flash",   &soft_dtw_forward_flash<false>,   "Soft-DTW Forward (v5: Flash-SoftDTW 32x32 Fused Tile + Shuffle)");
     m.def("backward_flash_norm", &soft_dtw_backward_flash<true>, "v5 normalized backward with direct gradient propagation");
     m.def("backward_flash",  &soft_dtw_backward_flash<false>,  "Soft-DTW Backward (v5: Flash-SoftDTW Fused Direct grad_X/grad_Y)");
 }

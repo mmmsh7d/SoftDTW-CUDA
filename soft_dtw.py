@@ -12,7 +12,8 @@ Versions:
   - v4 ('tiled'):   32x32 warp-tiled coalesced HBM access + register warp-shuffle
                     (__shfl_up_sync / __shfl_down_sync), fixing stride-(N-1) uncoalesced
                     DRAM traffic and cutting __syncthreads() count by ~32x
-  - v5_norm (default): v5 with locally normalized predecessor weights in backward.
+  - v5_a (default): centered forward softmin + v5_norm backward.
+  - v5_norm: v5 with locally normalized predecessor weights in backward.
   - v5_base ('tiled_fused' / alias 'flash'):
                     Tiled-Fused Soft-DTW (32x32 warp-tiled IO-aware fused forward & backward):
                     computes D_tile on-chip without materializing B*M*N distance matrix D
@@ -190,14 +191,15 @@ class _SoftDTWTiledFunction(Function):
 
 class _SoftDTWFlashFunction(Function):
     @staticmethod
-    def forward(ctx, x: torch.Tensor, y: torch.Tensor, gamma: float, local_norm: bool) -> torch.Tensor:
+    def forward(ctx, x: torch.Tensor, y: torch.Tensor, gamma: float, local_norm: bool, centered: bool) -> torch.Tensor:
         ctx.local_norm = local_norm
         ext = _get_cuda_ext()
         swapped = x.size(1) > y.size(1)
         first = y.contiguous() if swapped else x.contiguous()
         second = x.contiguous() if swapped else y.contiguous()
         need_grad = bool(ctx.needs_input_grad[0] or ctx.needs_input_grad[1])
-        out, R = ext.forward_flash(first, second, float(gamma), need_grad)
+        forward = ext.forward_flash_a if centered else ext.forward_flash
+        out, R = forward(first, second, float(gamma), need_grad)
         if need_grad:
             ctx.save_for_backward(first, second, R)
         ctx.gamma = float(gamma)
@@ -225,14 +227,14 @@ class _SoftDTWFlashFunction(Function):
         else:
             gx = g_first if need_first else None
             gy = g_second if need_second else None
-        return gx, gy, None, None
+        return gx, gy, None, None, None
 
 
 # ============================================================================
 # Public Functional & nn.Module APIs
 # ============================================================================
 
-BackendType = Literal["pytorch", "global", "shared", "fused", "tiled", "tiled_fused", "flash", "v5_base", "v5_norm"]
+BackendType = Literal["pytorch", "global", "shared", "fused", "tiled", "tiled_fused", "flash", "v5_base", "v5_norm", "v5_a"]
 
 
 def soft_dtw_from_dist(
@@ -265,11 +267,13 @@ def soft_dtw_fused_forward(x: torch.Tensor, y: torch.Tensor, gamma: float = 1.0)
 
 
 def soft_dtw_tiled_fused(
-    x: torch.Tensor, y: torch.Tensor, gamma: float = 1.0, *, local_norm: bool = False
+    x: torch.Tensor, y: torch.Tensor, gamma: float = 1.0, *, local_norm: bool = False,
+    centered: bool = False,
 ) -> torch.Tensor:
     """
     v5 Tiled-Fused Soft-DTW (differentiable IO-aware 32x32 warp-tiled forward & backward):
-    - local_norm=True selects normalized backward. False preserves the legacy callable.
+    - local_norm=True selects normalized backward. centered=True also selects strategy A.
+    - Both default to False to preserve the legacy v5 callable.
     - Inference (torch.no_grad): 0 MB intermediate HBM allocation (no D, no R).
     - Training (requires_grad): allocates ONLY R [B, M, N] (no D, no E, no grad_D),
       accumulating exact race-free gradients directly into grad_X and grad_Y.
@@ -278,14 +282,20 @@ def soft_dtw_tiled_fused(
         ext = _get_cuda_ext()
         if x.size(1) > y.size(1):
             x, y = y, x
-        out, _ = ext.forward_flash(x.contiguous(), y.contiguous(), float(gamma), False)
+        forward = ext.forward_flash_a if centered else ext.forward_flash
+        out, _ = forward(x.contiguous(), y.contiguous(), float(gamma), False)
         return out
-    return _SoftDTWFlashFunction.apply(x, y, float(gamma), local_norm)
+    return _SoftDTWFlashFunction.apply(x, y, float(gamma), local_norm or centered, centered)
 
 
 def soft_dtw_v5_norm(x: torch.Tensor, y: torch.Tensor, gamma: float = 1.0) -> torch.Tensor:
     """Fused v5 with local softmax gradient propagation, inspired by Flash-SoftDTW."""
     return soft_dtw_tiled_fused(x, y, gamma, local_norm=True)
+
+
+def soft_dtw_v5_a(x: torch.Tensor, y: torch.Tensor, gamma: float = 1.0) -> torch.Tensor:
+    """v5-A: centered forward softmin with the normalized v5-N backward."""
+    return soft_dtw_tiled_fused(x, y, gamma, centered=True)
 
 
 # Backward-compatible alias
@@ -299,8 +309,8 @@ class SoftDTWLoss(nn.Module):
     Args:
         gamma: Soft-min smoothing parameter (> 0). Smaller gamma approaches hard DTW.
         backend: 'pytorch' (v0), 'global' (v1), 'shared' (v2), 'fused' (v3, forward-only),
-                 'tiled' (v4), 'v5_base' (also 'flash' and 'tiled_fused'), or
-                 'v5_norm' (default, local normalization only in backward).
+                 'tiled' (v4), 'v5_base' (also 'flash' and 'tiled_fused'),
+                 'v5_norm' (original forward, normalized backward), or 'v5_a' (default).
         normalize: If True, computes Soft-DTW divergence:
                    sdtw(x, y) - 0.5 * (sdtw(x, x) + sdtw(y, y)) >= 0.
         reduction: 'mean', 'sum', or 'none'.
@@ -309,7 +319,7 @@ class SoftDTWLoss(nn.Module):
     def __init__(
         self,
         gamma: float = 1.0,
-        backend: BackendType = "v5_norm",
+        backend: BackendType = "v5_a",
         normalize: bool = False,
         reduction: Literal["mean", "sum", "none"] = "mean",
     ) -> None:
@@ -322,6 +332,8 @@ class SoftDTWLoss(nn.Module):
         self.reduction = reduction
 
     def _compute_pair(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        if self.backend == "v5_a":
+            return soft_dtw_v5_a(x, y, self.gamma)
         if self.backend == "v5_norm":
             return soft_dtw_v5_norm(x, y, self.gamma)
         if self.backend in ("tiled_fused", "flash", "v5_base"):

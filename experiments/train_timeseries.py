@@ -7,7 +7,7 @@ Compares:
   3. Soft-DTW v1 (CUDA Global)          -> accurate + GPU parallel
   4. Soft-DTW v2 (CUDA Shared E+Q Roll) -> eliminates global E & cuts DP reads
   5. Soft-DTW v4 (32x32 Warp-Tiled)     -> 100% coalesced + warp shuffle (+ cuBLAS bmm)
-  6. Soft-DTW v5 baseline (flash) and locally normalized v5_norm
+  6. Soft-DTW v5 baseline (flash), normalized v5_norm and centered v5_a
 
 Supported Datasets (`--dataset`):
   - `warped`       : Multi-class non-linearly warped waveform benchmark (arbitrary `--seq-len`)
@@ -218,7 +218,7 @@ class TemporalPrototypeClassifier(nn.Module):
         seq_len: int,
         n_classes: int,
         embed_dim: int = 16,
-        metric: str = "v5_norm",
+        metric: str = "v5_a",
         gamma: float = 0.5,
     ) -> None:
         super().__init__()
@@ -242,10 +242,13 @@ class TemporalPrototypeClassifier(nn.Module):
         if self.metric == "euclidean":
             diff = h.unsqueeze(1) - self.prototypes.unsqueeze(0)  # [B, K, L, C]
             dists = (diff * diff).sum(dim=(2, 3))
-        elif self.metric in ("flash", "v5_base", "v5_norm"):
+        elif self.metric in ("flash", "v5_base", "v5_norm", "v5_a"):
             h_exp = h.unsqueeze(1).expand(B, K, L, C).reshape(B * K, L, C)
             p_exp = self.prototypes.unsqueeze(0).expand(B, K, L, C).reshape(B * K, L, C)
-            dists = soft_dtw_flash(h_exp, p_exp, gamma=self.gamma, local_norm=self.metric == "v5_norm").view(B, K)
+            dists = soft_dtw_flash(
+                h_exp, p_exp, gamma=self.gamma,
+                local_norm=self.metric == "v5_norm", centered=self.metric == "v5_a",
+            ).view(B, K)
         else:
             h_exp = h.unsqueeze(1).expand(B, K, L, C).reshape(B * K, L, C)
             p_exp = self.prototypes.unsqueeze(0).expand(B, K, L, C).reshape(B * K, L, C)
@@ -356,7 +359,7 @@ def main():
     print("-" * 86)
 
     results = {}
-    for metric in ("euclidean", "global", "shared", "tiled", "flash", "v5_norm"):
+    for metric in ("euclidean", "global", "shared", "tiled", "flash", "v5_norm", "v5_a"):
         res = train_and_eval(
             metric, train_loader, val_loader, args.seq_len, n_classes, args.embed_dim, args.epochs, device
         )

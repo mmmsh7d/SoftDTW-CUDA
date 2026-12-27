@@ -1,0 +1,20 @@
+Running on GPU: NVIDIA GeForce RTX 3090
+[1/3] Checking forward & backward equivalence (v1, v2, v3, v4, v5 Flash vs v0 PyTorch)...
+  FP64 exactness (2, 48, 48, 16) [global]: fwd_diff=0.00e+00, grad_diff=3.19e-12
+  FP64 exactness (2, 48, 48, 16) [shared]: fwd_diff=0.00e+00, grad_diff=3.19e-12
+  FP64 exactness (2, 48, 48, 16) [ tiled]: fwd_diff=0.00e+00, grad_diff=3.19e-12
+  FP64 exactness (2, 48, 48, 16) [ flash]: fwd_diff=2.27e-13, grad_diff=2.67e-12
+  FP64 exactness (2, 48, 35, 19) [global]: fwd_diff=0.00e+00, grad_diff=2.88e-12
+  FP64 exactness (2, 48, 35, 19) [shared]: fwd_diff=0.00e+00, grad_diff=2.88e-12
+  FP64 exactness (2, 48, 35, 19) [ tiled]: fwd_diff=0.00e+00, grad_diff=2.88e-12
+  FP64 exactness (2, 48, 35, 19) [ flash]: fwd_diff=2.27e-13, grad_diff=1.24e-12
+  PASS: All forward & backward outputs (v1-v5) match PyTorch reference (FP32 & exact FP64).
+[2/3] Checking long sequence (M=1280 > 1024 threads, strided wavefront & extended SMEM)...
+  M=1280 max diffs -> v4_fwd: 0.00e+00, v5_fwd: 0.00e+00, v5_eval: 0.00e+00, v4_grad_x: 0.00e+00, v5_grad_x: 2.56e-02
+  PASS: Long-sequence (M=1280) matches across v1/v3/v4/v5.
+[3/3] Running torch.autograd.gradcheck in FP64 (finite-difference gradient test)...
+  PASS: FP64 finite-difference gradcheck passed for global (v1), shared (v2), tiled (v4), v5, v5-N and v5-A!
+  PASS: v5_a, v5_norm, v5_base, legacy aliases, one-sided gradients and divergence
+  PASS: v5-A FP32 small gamma and single-path regression
+
+ALL TESTS PASSED SUCCESSFULLY!

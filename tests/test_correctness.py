@@ -24,6 +24,7 @@ from soft_dtw import (
     SoftDTWLoss,
     pairwise_sq_euclidean,
     soft_dtw_flash,
+    soft_dtw_v5_a,
     soft_dtw_from_dist,
     soft_dtw_fused_forward,
 )
@@ -185,7 +186,7 @@ def test_gradcheck_fp64():
             assert ok_d, f"gradcheck failed on D for backend={backend}, shape={(M, N)}"
 
     # End-to-end (X, Y) gradcheck including normalize=True (self-alignment sdtw(x, x)) for v4 & v5 Flash!
-    for backend in ("tiled", "flash"):
+    for backend in ("tiled", "flash", "v5_norm", "v5_a"):
         for (B, M, N, C, norm) in [
             (2, 6, 6, 3, True),
             (2, 5, 9, 4, False),
@@ -199,7 +200,7 @@ def test_gradcheck_fp64():
             ok_xy = gradcheck(loss_fn, (x, y), eps=1e-6, atol=1e-4)
             assert ok_xy, f"gradcheck failed on (X, Y) for backend={backend}, cfg={(B, M, N, C, norm)}"
 
-    print("  PASS: FP64 finite-difference gradcheck passed for global (v1), shared (v2), tiled (v4), and flash (v5)!")
+    print("  PASS: FP64 finite-difference gradcheck passed for global (v1), shared (v2), tiled (v4), v5, v5-N and v5-A!")
 
 
 def test_v5_local_norm():
@@ -216,21 +217,52 @@ def test_v5_local_norm():
         grad = torch.autograd.grad(ref, (x, y), seed)
         base = pair("v5_base")
         assert torch.equal(base, pair("flash")) and torch.equal(base, pair("tiled_fused"))
-        for backend in ("v5_base", "v5_norm"):
+        for backend in ("v5_base", "v5_norm", "v5_a"):
             out = pair(backend)
-            assert torch.equal(base, out)
+            if backend != "v5_a":
+                assert torch.equal(base, out)
+            with torch.no_grad():
+                torch.testing.assert_close(out, pair(backend), atol=1e-10, rtol=0)
             torch.testing.assert_close(out, ref, atol=1e-7, rtol=0)
             torch.testing.assert_close(torch.autograd.grad(out, (x, y), seed), grad, atol=1e-7, rtol=0)
-        for i, args in enumerate(((x, y.detach()), (x.detach(), y))):
-            got = torch.autograd.grad(pair("v5_norm", *args), args[i], seed)[0]
-            torch.testing.assert_close(got, grad[i], atol=1e-7, rtol=0)
+        for backend in ("v5_norm", "v5_a"):
+            for i, args in enumerate(((x, y.detach()), (x.detach(), y))):
+                got = torch.autograd.grad(pair(backend, *args), args[i], seed)[0]
+                torch.testing.assert_close(got, grad[i], atol=1e-7, rtol=0)
         if m == 33:
             assert gradcheck(SoftDTWLoss(gamma=g, reduction="none"), (x, y), fast_mode=True)
-    assert SoftDTWLoss().backend == "v5_norm"
+    assert SoftDTWLoss().backend == "v5_a"
     a, b = [torch.randn(2, l, 3, dtype=torch.double, device="cuda",
                         requires_grad=True) for l in (5, 4)]
     assert gradcheck(SoftDTWLoss(normalize=True), (a, b), fast_mode=True)
-    print("  PASS: v5_norm, v5_base, legacy aliases, one-sided gradients and divergence")
+    print("  PASS: v5_a, v5_norm, v5_base, legacy aliases, one-sided gradients and divergence")
+
+
+def test_v5_a_small_gamma():
+    """The default must use A during both inference and training, including swapped inputs."""
+    torch.manual_seed(20261224)
+    x, y = [torch.randn(3, n, 19, device="cuda", requires_grad=True) for n in (67, 35)]
+    for g in (0.1, 0.01, 0.001):
+        loss = SoftDTWLoss(gamma=g, reduction="none")
+        z = loss(x, y)
+        gx, gy = torch.autograd.grad(z.sum(), (x, y))
+        assert all(torch.isfinite(v).all() for v in (z, gx, gy))
+        with torch.no_grad():
+            assert torch.equal(z, loss(x, y))
+            assert torch.equal(z, soft_dtw_v5_a(x, y, g))
+            ref = SoftDTWLoss(gamma=g, backend="pytorch", reduction="none")(x.double(), y.double())
+            torch.testing.assert_close(z.double(), ref, rtol=2e-6, atol=1e-5)
+    # A single path has a zero softmin correction. Centering leaves the
+    # cumulative cost unchanged when all distances after the first are zero.
+    a = torch.zeros(1, 1, 1, device="cuda", requires_grad=True)
+    b = torch.tensor([[[200.], [100.], [0.]]], device="cuda", requires_grad=True)
+    z = SoftDTWLoss(gamma=0.001)(a, b)
+    assert z.item() == 50000.0
+    assert z.item() != SoftDTWLoss(gamma=0.001, backend="v5_norm")(a, b).item()
+    dx, dy = torch.autograd.grad(z, (a, b))
+    torch.testing.assert_close(dx, torch.full_like(a, -600.))
+    torch.testing.assert_close(dy, 2 * b)
+    print("  PASS: v5-A FP32 small gamma and single-path regression")
 
 
 if __name__ == "__main__":
@@ -241,4 +273,5 @@ if __name__ == "__main__":
     test_long_sequence_strided_wavefront()
     test_gradcheck_fp64()
     test_v5_local_norm()
+    test_v5_a_small_gamma()
     print("\nALL TESTS PASSED SUCCESSFULLY!")

@@ -98,3 +98,30 @@ for seed in range(3):
     assert by["v5_base"]["val_acc"]==by["v5_norm"]["val_acc"]
     assert all(int(r["epochs"])==12 for r in by.values())
 print("Verified both integrated backends against the five-seed ablation and three ECG pairs.")
+
+# Check the public default and the two controls against the frozen forward ablation.
+from benchmarks.summarize_v5_a import summarize
+aliases = {"v5_a": "A", "v5_norm": "v5N", "Flash": "Flash"}
+with (root.parent / "ablation_gamma/accuracy.csv").open(encoding="utf8") as f:
+    frozen = {(int(r["seed"]), float(r["gamma"]), r["method"]): r for r in csv.DictReader(f)}
+for r in read("v5_a/accuracy.csv"):
+    original = frozen[int(r["seed"]), float(r["gamma"]), aliases[r["method"]]]
+    for field in ("rel_f", "rel_x", "rel_y"):
+        assert math.isclose(float(r[field]), float(original[field]), rel_tol=1e-9, abs_tol=1e-12)
+summary = list(summarize())
+saved = read("v5_a/summary.csv")
+assert len(saved) == len(summary) == 15
+for old, new in zip(saved, summary):
+    assert old["method"] == new["method"]
+    for k in new.keys() - {"method"}:
+        assert math.isclose(float(old[k]), new[k], abs_tol=1e-10)
+pairs = read("ecg_v5_a.csv")
+assert len(pairs) == 6
+for seed in range(3):
+    runs = {r["metric"]: r for r in pairs if int(r["seed"]) == seed}
+    assert runs.keys() == {"v5_norm", "v5_a"}
+    assert runs["v5_norm"]["val_acc"] == runs["v5_a"]["val_acc"]
+    for r in runs.values():
+        assert int(r["epochs"]) == 12 and 0 <= float(r["val_acc"]) <= 100
+        assert all(0 < float(r[k]) < math.inf for k in ("train_time_s", "peak_mem_mb"))
+print("Verified v5-A, v5-N and Flash: 75 error records, 1350 timings, 15 summaries and 3 ECG pairs.")
