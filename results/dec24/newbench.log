@@ -1,0 +1,93 @@
+NVVM /usr/local/cuda-11.8/nvvm/lib64/libnvvm.so.4.0.0
+torchdtw 0.5.1
+flash-softdtw-torch 0.1.0
+3.12.13 2.10.0+cu126 12.6 NVIDIA GeForce RTX 3090
+check 35 v1 0 0 0 0 0 0
+check 35 v2 0 0 0 0 0 0
+check 35 v3 0.0001221 5.375e-08
+check 35 v4 0 0 0 0 0 0
+check 35 v5 0.0001221 5.375e-08 0.001049 4.128e-05 0.0007353 4.199e-05
+check 35 torchdtw 0 0 0.000351 9.728e-06 0.0003967 1.049e-05
+check 35 Flash 0.0002441 1.202e-07 0.003263 0.0001301 0.00267 0.0001323
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 4 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 4 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+check 35 BGU-U 0.0002441 1.202e-07 0.0047 0.0001695 0.003704 0.0001718
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 4 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 4 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+check 35 BGU-F 0.0002441 1.202e-07 0.00474 0.0001708 0.003782 0.0001733
+check 2048 v1 0 0 0 0 0 0
+check 2048 v2 0 0 0 0 0 0
+check 2048 v3 0.01172 7.047e-08
+check 2048 v4 0 0 0 0 0 0
+check 2048 v5 0.01172 7.047e-08 0.155 0.002248 0.13 0.002245
+check 2048 torchdtw 0 0 0.2435 0.002058 0.2381 0.00205
+check 2048 Flash 0.1836 9.149e-07 2.604 0.03796 1.988 0.03796
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 64 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 64 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+check 2048 BGU-U 0.09766 1.019e-06 3.343 0.0486 2.793 0.04862
+dispatcher.py:536: NumbaPerformanceWarning: Grid size 64 will likely result in GPU under-utilization due to low occupancy.
+  warn(NumbaPerformanceWarning(msg))
+check 2048 BGU-F 0.09766 9.967e-07 3.291 0.04794 2.693 0.04797
+median 2048 XY infer {'v1': 138.284, 'v2': 44.3873, 'v3': 68.8701, 'v4': 26.7464, 'v5': 17.1151, 'torchdtw': 39.4015, 'Flash': 21.0176, 'BGU-U': 187.1058, 'BGU-F': 256.8499}
+median 2048 XY train {'v1': 556.5537, 'v2': 242.9409, 'v4': 64.7101, 'v5': 80.8422, 'torchdtw': 316.1523, 'Flash': 132.3023, 'BGU-U': 556.4974, 'BGU-F': 836.6797}
+median 2048 D infer {'torchdtw': 27.8605, 'Flash': 9.4991, 'v2': 32.8228, 'v4': 14.9903}
+median 2048 D train {'torchdtw': 288.3338, 'Flash': 103.9493, 'v2': 213.8286, 'v4': 34.8646}
+check 512 v1 0 0 0 0 0 0
+check 512 v2 0 0 0 0 0 0
+check 512 v3 0.00293 6.448e-08
+check 512 v4 0 0 0 0 0 0
+check 512 v5 0.00293 6.448e-08 0.03907 0.0005227 0.03983 0.0005209
+check 512 torchdtw 0 0 0.01916 0.000431 0.04699 0.0004353
+check 512 Flash 0.01758 4.935e-07 0.1171 0.003062 0.1818 0.003066
+check 512 BGU-U 0.0127 3.944e-07 0.31 0.005233 0.3755 0.005242
+check 512 BGU-F 0.01172 3.764e-07 0.3057 0.00509 0.3761 0.005103
+median 512 XY infer {'v1': 2.4192, 'v2': 1.6287, 'v3': 2.7566, 'v4': 1.598, 'v5': 2.0531, 'torchdtw': 1.5688, 'Flash': 1.3527, 'BGU-U': 9.6978, 'BGU-F': 55.6759}
+median 512 XY train {'v1': 16.0906, 'v2': 9.2657, 'v4': 4.6582, 'v5': 7.5003, 'torchdtw': 7.5617, 'Flash': 5.4139, 'BGU-U': 21.0867, 'BGU-F': 140.2358}
+median 512 D infer {'torchdtw': 0.7506, 'Flash': 0.5796, 'v2': 0.7844, 'v4': 0.7608}
+median 512 D train {'torchdtw': 5.4743, 'Flash': 3.3398, 'v2': 7.1803, 'v4': 2.5298}
+check 1024 v1 0 0 0 0 0 0
+check 1024 v2 0 0 0 0 0 0
+check 1024 v3 0.005859 6.886e-08
+check 1024 v4 0 0 0 0 0 0
+check 1024 v5 0.005859 6.886e-08 0.08689 0.001409 0.08899 0.001409
+check 1024 torchdtw 0 0 0.07668 0.001169 0.09956 0.001166
+check 1024 Flash 0.04492 7.775e-07 0.4764 0.01022 0.7057 0.01023
+check 1024 BGU-U 0.03906 5.761e-07 0.7185 0.01426 0.9867 0.01425
+check 1024 BGU-F 0.03711 5.523e-07 0.6881 0.01377 0.9921 0.01376
+median 1024 XY infer {'v1': 25.7761, 'v2': 6.3089, 'v3': 11.6265, 'v4': 5.5122, 'v5': 7.6083, 'torchdtw': 5.4323, 'Flash': 5.0903, 'BGU-U': 36.8645, 'BGU-F': 111.1583}
+median 1024 XY train {'v1': 120.1198, 'v2': 54.6519, 'v4': 14.6355, 'v5': 19.8794, 'torchdtw': 57.6348, 'Flash': 31.103, 'BGU-U': 101.3755, 'BGU-F': 282.1781}
+median 1024 D infer {'torchdtw': 2.4883, 'Flash': 2.174, 'v2': 3.3126, 'v4': 2.5032}
+median 1024 D train {'torchdtw': 49.4597, 'Flash': 23.3779, 'v2': 46.7881, 'v4': 6.9821}
+check 256 v1 0 0 0 0 0 0
+check 256 v2 0 0 0 0 0 0
+check 256 v3 0.0009766 5.311e-08
+check 256 v4 0 0 0 0 0 0
+check 256 v5 0.0009766 5.311e-08 0.01253 0.0002309 0.0175 0.0002337
+check 256 torchdtw 0 0 0.03586 0.0002574 0.02302 0.0002568
+check 256 Flash 0.007812 4.023e-07 0.05569 0.0009776 0.04424 0.000984
+check 256 BGU-U 0.005371 2.642e-07 0.1061 0.001897 0.09572 0.001905
+check 256 BGU-F 0.005371 2.501e-07 0.1008 0.001862 0.09636 0.001871
+median 256 XY infer {'v1': 0.642, 'v2': 0.6472, 'v3': 0.8156, 'v4': 0.5934, 'v5': 0.6272, 'torchdtw': 0.6502, 'Flash': 0.5171, 'BGU-U': 3.2696, 'BGU-F': 28.2266}
+median 256 XY train {'v1': 2.3532, 'v2': 2.2159, 'v4': 2.4192, 'v5': 2.239, 'torchdtw': 1.985, 'Flash': 2.1929, 'BGU-U': 7.2786, 'BGU-F': 118.825}
+median 256 D infer {'torchdtw': 0.4157, 'Flash': 0.3405, 'v2': 0.3814, 'v4': 0.3098}
+median 256 D train {'torchdtw': 1.3573, 'Flash': 1.3286, 'v2': 1.1259, 'v4': 1.1423}
+check 128 v1 0 0 0 0 0 0
+check 128 v2 0 0 0 0 0 0
+check 128 v3 0.0007324 6.93e-08
+check 128 v4 0 0 0 0 0 0
+check 128 v5 0.0007324 6.93e-08 0.007244 0.0001426 0.006228 0.0001418
+check 128 torchdtw 0 0 0.004045 0.0001026 0.005457 0.0001016
+check 128 Flash 0.002441 3.025e-07 0.0168 0.000317 0.01006 0.0003135
+check 128 BGU-U 0.001709 2.009e-07 0.02376 0.0006197 0.02314 0.0006157
+check 128 BGU-F 0.001709 1.791e-07 0.02221 0.0005985 0.02344 0.0005944
+median 128 XY infer {'v1': 0.3912, 'v2': 0.361, 'v3': 0.32, 'v4': 0.3671, 'v5': 0.2478, 'torchdtw': 0.4239, 'Flash': 0.3758, 'BGU-U': 1.643, 'BGU-F': 15.8382}
+median 128 XY train {'v1': 2.4668, 'v2': 2.2487, 'v4': 2.3521, 'v5': 1.2252, 'torchdtw': 2.5554, 'Flash': 2.5866, 'BGU-U': 4.8748, 'BGU-F': 76.4559}
+median 128 D infer {'torchdtw': 0.2627, 'Flash': 0.3261, 'v2': 0.1935, 'v4': 0.2033}
+median 128 D train {'torchdtw': 1.1525, 'Flash': 1.2667, 'v2': 0.9421, 'v4': 0.9375}
+DONE

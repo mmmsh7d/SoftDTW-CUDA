@@ -1,0 +1,17 @@
+verified 1 1 1 1.0
+verified 1 35 3 0.5
+verified 38 1 1 1.0
+verified 31 32 16 2.0
+verified 32 32 4 1.0
+gradcheck passed v4 base
+gradcheck passed v4 renorm
+gradcheck passed v4 local
+gradcheck passed v4 push
+gradcheck passed v5 base
+gradcheck passed v5 renorm
+gradcheck passed v5 local
+gradcheck passed v5 push
+verified 33 35 19 0.5
+verified 65 34 3 1.0
+verified 65 66 17 0.03
+OK

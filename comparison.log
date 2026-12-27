@@ -1,0 +1,81 @@
+index, name, driver_version, memory.used [MiB], utilization.gpu [%]
+0, NVIDIA GeForce RTX 3090, 535.183.01, 13 MiB, 0 %
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2024 NVIDIA Corporation
+Built on Tue_Oct_29_23:50:19_PDT_2024
+Cuda compilation tools, release 12.6, V12.6.85
+Python 3.12.13 | PyTorch 2.10.0+cu126 | CUDA 12.6
+torchdtw 0.5.0
+softdtw-cuda-torch 0.1.0
+numba 0.61.2
+pysdtw 0.0.5
+BGU source commit f752273f07da14848a69bff132c57ab8e26c40fb
+CUDA bmm smoke: 12.0
+torchdtw CUDA forward and backward smoke passed.
+torchdtw vs v4 output: max abs diff=0.000e+00
+torchdtw vs v4 grad_x: max abs diff=5.112e-04
+torchdtw vs v4 grad_y: max abs diff=5.150e-04
+GPU: NVIDIA GeForce RTX 3090
+Discovered external libraries: pysdtw (2023 Numba), BGU-2026 Unfused (Numba), BGU-2026 Fused (Numba), torchdtw (C++ 3-Diag)
+
+=== Honest Head-to-Head Comparison (B=64, C=16, FP32) ===
+    L | Method                               |  Train Fwd+Bwd |  Train Mem |   Infer Fwd |  Infer Mem
+------------------------------------------------------------------------------------------------------
+  gamma = torch.cuda.FloatTensor([gamma])
+  warn(NumbaPerformanceWarning(msg))
+  warn(NumbaPerformanceWarning(msg))
+  128 | pysdtw (2023 Numba)                  |       20.87 ms |    24.4 MB |     2.93 ms |    12.3 MB
+  warn(NumbaPerformanceWarning(msg))
+  warn(NumbaPerformanceWarning(msg))
+  128 | BGU-2026 Unfused (Numba)             |        3.57 ms |    28.5 MB |     2.18 ms |    16.1 MB
+  warn(NumbaPerformanceWarning(msg))
+  warn(NumbaPerformanceWarning(msg))
+  128 | BGU-2026 Fused (Numba)               |       38.09 ms |    16.4 MB |    16.02 ms |     4.1 MB
+  128 | torchdtw (C++ 3-Diag)                |        2.07 ms |    16.0 MB |     0.40 ms |    12.1 MB
+  128 | Ours v2 (Shared 3-Diag + cuBLAS)     |        2.05 ms |    16.0 MB |     0.43 ms |    12.1 MB
+  128 | Ours v4 (32x32 Warp-Tiled + cuBLAS)  |        2.22 ms |    16.0 MB |     0.47 ms |    12.1 MB
+  128 | Ours v5 (32x32 Tiled-Fused)          |        0.98 ms |     5.0 MB |     0.24 ms |     0.0 MB
+------------------------------------------------------------------------------------------------------
+  warn(NumbaPerformanceWarning(msg))
+  256 | pysdtw (2023 Numba)                  |       27.66 ms |    96.8 MB |     4.62 ms |    48.5 MB
+  256 | BGU-2026 Unfused (Numba)             |        7.54 ms |   113.0 MB |     3.20 ms |    64.1 MB
+  256 | BGU-2026 Fused (Numba)               |       72.57 ms |    64.8 MB |    31.92 ms |    16.3 MB
+  256 | torchdtw (C++ 3-Diag)                |        1.97 ms |    64.0 MB |     0.59 ms |    48.1 MB
+  256 | Ours v2 (Shared 3-Diag + cuBLAS)     |        1.86 ms |    64.0 MB |     0.61 ms |    48.1 MB
+  256 | Ours v4 (32x32 Warp-Tiled + cuBLAS)  |        1.97 ms |    64.0 MB |     0.57 ms |    48.1 MB
+  256 | Ours v5 (32x32 Tiled-Fused)          |        2.11 ms |    18.0 MB |     0.59 ms |     0.0 MB
+------------------------------------------------------------------------------------------------------
+  512 | pysdtw (2023 Numba)                  |       41.19 ms |   385.5 MB |    10.42 ms |   193.0 MB
+  512 | BGU-2026 Unfused (Numba)             |       21.00 ms |   450.0 MB |     9.67 ms |   256.2 MB
+  512 | BGU-2026 Fused (Numba)               |      134.23 ms |   257.5 MB |    61.72 ms |    64.5 MB
+  512 | torchdtw (C++ 3-Diag)                |        7.71 ms |   256.0 MB |     1.56 ms |   192.2 MB
+  512 | Ours v2 (Shared 3-Diag + cuBLAS)     |        9.42 ms |   256.0 MB |     1.60 ms |   192.2 MB
+  512 | Ours v4 (32x32 Warp-Tiled + cuBLAS)  |        4.65 ms |   256.0 MB |     1.58 ms |   192.2 MB
+  512 | Ours v5 (32x32 Tiled-Fused)          |        7.43 ms |    68.0 MB |     2.01 ms |     0.0 MB
+------------------------------------------------------------------------------------------------------
+  Training unavailable for pysdtw (2023 Numba), L=1024: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
+  Inference unavailable for pysdtw (2023 Numba), L=1024: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
+ 1024 | BGU-2026 Unfused (Numba)             |      102.22 ms |  1800.0 MB |    36.48 ms |  1024.5 MB
+ 1024 | BGU-2026 Fused (Numba)               |      259.37 ms |  1030.0 MB |   122.32 ms |   258.0 MB
+ 1024 | torchdtw (C++ 3-Diag)                |       58.04 ms |  1024.0 MB |     5.41 ms |   768.5 MB
+ 1024 | Ours v2 (Shared 3-Diag + cuBLAS)     |       54.52 ms |  1024.0 MB |     6.32 ms |   768.5 MB
+ 1024 | Ours v4 (32x32 Warp-Tiled + cuBLAS)  |       14.65 ms |  1024.0 MB |     5.46 ms |   768.5 MB
+ 1024 | Ours v5 (32x32 Tiled-Fused)          |       19.75 ms |   264.0 MB |     7.54 ms |     0.0 MB
+------------------------------------------------------------------------------------------------------
+  Training unavailable for pysdtw (2023 Numba), L=2048: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
+  Inference unavailable for pysdtw (2023 Numba), L=2048: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
+  warn(NumbaPerformanceWarning(msg))
+ 2048 | BGU-2026 Unfused (Numba)             |      550.62 ms |  7176.0 MB |   208.90 ms |  4097.0 MB
+ 2048 | BGU-2026 Fused (Numba)               |      855.39 ms |  4102.0 MB |   256.88 ms |  1026.0 MB
+ 2048 | torchdtw (C++ 3-Diag)                |      315.99 ms |  4096.0 MB |    40.05 ms |  3073.0 MB
+ 2048 | Ours v2 (Shared 3-Diag + cuBLAS)     |      243.00 ms |  4096.0 MB |    44.78 ms |  3073.0 MB
+ 2048 | Ours v4 (32x32 Warp-Tiled + cuBLAS)  |       64.65 ms |  4096.0 MB |    26.50 ms |  3073.0 MB
+ 2048 | Ours v5 (32x32 Tiled-Fused)          |       80.74 ms |  1040.0 MB |    16.98 ms |     0.0 MB
+------------------------------------------------------------------------------------------------------
+Verified torchdtw (C++ 3-Diag): 5 complete lengths
+Verified BGU-2026 Unfused (Numba): 5 complete lengths
+Verified BGU-2026 Fused (Numba): 5 complete lengths
+Verified Ours v2 (Shared 3-Diag + cuBLAS): 5 complete lengths
+Verified Ours v4 (32x32 Warp-Tiled + cuBLAS): 5 complete lengths
+Verified Ours v5 (32x32 Tiled-Fused): 5 complete lengths
+SOTA_EXIT=0

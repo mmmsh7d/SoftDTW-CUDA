@@ -1,0 +1,23 @@
+Python 3.10.12 | PyTorch 2.7.1+cu118 | CUDA 11.8
+  FP64 exactness (2, 48, 48, 16) [global]: fwd_diff=0.00e+00, grad_diff=2.66e-12
+  FP64 exactness (2, 48, 48, 16) [shared]: fwd_diff=0.00e+00, grad_diff=2.66e-12
+  FP64 exactness (2, 48, 48, 16) [ tiled]: fwd_diff=0.00e+00, grad_diff=2.66e-12
+  FP64 exactness (2, 48, 48, 16) [ flash]: fwd_diff=2.27e-13, grad_diff=2.67e-12
+  FP64 exactness (2, 48, 35, 19) [global]: fwd_diff=0.00e+00, grad_diff=1.24e-12
+  FP64 exactness (2, 48, 35, 19) [shared]: fwd_diff=0.00e+00, grad_diff=1.24e-12
+  FP64 exactness (2, 48, 35, 19) [ tiled]: fwd_diff=0.00e+00, grad_diff=1.24e-12
+  FP64 exactness (2, 48, 35, 19) [ flash]: fwd_diff=2.27e-13, grad_diff=1.24e-12
+  PASS: All forward & backward outputs (v1-v5) match PyTorch reference (FP32 & exact FP64).
+  M=1280 max diffs -> v4_fwd: 0.00e+00, v5_fwd: 0.00e+00, v5_eval: 0.00e+00, v4_grad_x: 0.00e+00, v5_grad_x: 3.82e-02
+  PASS: Long-sequence (M=1280) matches across v1/v3/v4/v5.
+  PASS: FP64 finite-difference gradcheck passed for global (v1), shared (v2), tiled (v4), and flash (v5)!
+ALL TESTS PASSED SUCCESSFULLY!
+GPU: NVIDIA GeForce RTX 3090 | Dataset: ecg_clinical (K=5) | L=512, C=16, B=32, epochs=12
+[euclidean] Val Acc:  97.33% | Train (12 ep):   1.61s | Peak Mem:   16.6 MB
+[   global] Val Acc:  99.33% | Train (12 ep):  30.83s | Peak Mem:  827.9 MB ( 1.00x vs v1)
+[   shared] Val Acc:  99.33% | Train (12 ep):  15.75s | Peak Mem:  667.9 MB ( 1.96x vs v1)
+[    tiled] Val Acc:  99.33% | Train (12 ep):   3.90s | Peak Mem:  667.9 MB ( 7.90x vs v1)
+[    flash] Val Acc:  99.33% | Train (12 ep):   4.13s | Peak Mem:  197.9 MB ( 7.47x vs v1)
+NOTE: GPU hardware counters require root/admin permission on this driver (ERR_NVGPUCTRPERM).
+OSS missing at L=1024: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
+OSS missing at L=2048: [701] Call to cuLaunchKernel results in CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES
