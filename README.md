@@ -1,8 +1,16 @@
 # SoftDTW-CUDA
 
-用 PyTorch 和 CUDA 实现可微分的时间序列对齐。项目比较了五种 GPU 实现，重点研究分块、算子融合和浮点舍入对长序列训练的影响。仓库包含源码、RTX 3090 实测数据和离线核验脚本。
+基于 PyTorch 和 CUDA 实现 Soft-DTW。为什么融合距离计算后推理加快，训练却变慢了？反向权重已经归一化，为什么小 γ 下长序列梯度仍然失准？本项目通过配对实验定位原因，并将验证后的改动合并到默认算子 v5-A。
 
 [CUDA 内核](csrc/soft_dtw_kernels.cu) · [PyTorch 接口](soft_dtw.py) · [完整复现说明](REPRODUCE.md) · [反向消融](ablation_norm/) · [前向消融](ablation_gamma/)
+
+## 本项目的实现与发现
+
+分块波前与融合距离已有 [SoftDTW-CUDA-Torch](https://arxiv.org/abs/2602.17206) 等工作，反向局部归一化参考 [Flash-SoftDTW](https://github.com/lifeiteng/Flash-SoftDTW)。本项目把三项设计分别放回同一套 CUDA 实现中检验。以下结果来自 RTX 3090，FP32，B = 64、L = 2048、C = 16，各项只在同轮实验内比较。
+
+1. **在相同梯度归约下测量距离重算的净开销。** 在 v5 中保持分块调度和无原子归约不变，只切换距离缓存。缓存多占 1024 MiB，逐组配对后训练时间节省量的中位数为 7.88 ms，缓存版的训练时间中位数仍比 v4 长 8.21 ms。重算只能解释部分差距。[缓存对照](results/ablation/paired.csv)
+2. **在同一个反向内核里完成权重分配和输入梯度写回。** v5-N 在每个格点算出三份加权梯度，沿分块边界传递，在块内直接归约到 X 和 Y。γ = 1 时，仅归一化已将 X 梯度相对误差从 4.147% 降至 0.139%。进一步省去距离重算并直接传递加权梯度后，误差中位数保持 0.139%，相对原版的训练耗时增幅从 25.75% 收窄到 2.50%。[逐步反向消融](ablation_norm/results/summary.csv)
+3. **定位小 γ 下仍然失准的运算。** 固定反向代码，把前向改动拆成“先求差再缩放”和“直接从原尺度最小代价中减去修正量”。γ = 0.001 时，前者单独使用的 X 梯度误差与 v5-N 逐组相同，后者单独使用与完整 v5-A 逐组相同。五组中位数从 1.4132% 降至 0.2215%。在额外对照里，即使只将 FP64 累计表一次性转回 FP32，误差仍有 0.1900%。[拆分实验](ablation_gamma/crosscheck.csv) · [原版与完整方案](ablation_gamma/accuracy.csv) · [一次舍入对照](ablation_gamma/diagnostic_summary.csv)
 
 ## 快速核对实验数据
 
@@ -56,11 +64,6 @@ PyTorch 2.10.0、CUDA 12.6、FP32，关闭 TF32。每组 64 对序列，长度 2
 | torchdtw 0.5.1 | 外部基线 | 316.15 | 39.40 | 4096 |
 
 [逐轮计时](results/dec24/runs.csv) · [不同长度与输入接口的汇总](results/dec24/medians.csv) · [通道数和缓存消融](results/ablation/)
-
-## 梯度精度
-
-- **反向传播**。参考 [Flash-SoftDTW](https://pypi.org/project/flash-softdtw-torch/0.1.0/) 的局部归一化，v5-N 直接在线程束内传递加权梯度。γ = 1 时，五组输入相对于独立 FP64 递推的 X 梯度误差中位数从 4.147% 降至 0.139%。[反向消融数据](ablation_norm/results/summary.csv)
-- **前向递推**。小 γ 下，方案 A（现为 v5-A） 在原始尺度保留最小前驱代价。γ = 0.01 时，X 梯度误差中位数从 0.402% 降至 0.198%，训练峰值增量仍为 1040 MiB。该消融仅对首组输入计时，合并后的五组复测见上文。[γ 扫描](ablation_gamma/summary.csv) · [公式拆分对照](ablation_gamma/crosscheck.csv)
 
 ## 在 GPU 上使用
 
